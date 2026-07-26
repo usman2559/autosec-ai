@@ -1,0 +1,19 @@
+# AutoSec AI — Developed by Hadi_X_Hacker | Powered by AutoSec AI Core
+#
+# NOTE: auth (core/auth.py) and the database (core/database.py) use ONLY
+# Python's standard library on purpose (hashlib, hmac, sqlite3) — no
+# bcrypt/passlib/sqlalchemy — so this installs cleanly on Termux without
+# any Rust/C-extension compilation.
+
+fastapi==0.111.0
+uvicorn[standard]==0.30.1
+pydantic[email]==2.7.4
+colorama==0.4.6
+anthropic==0.34.0
+stripe==10.1.0
+python-multipart==0.0.9
+
+# Optional — only needed if you want live SAST scanning (see README for
+# Termux-specific notes; this one CAN be slow/fail to compile on Termux):
+semgrep==1.78.0
+python-dotenv==1.0.1

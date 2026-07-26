@@ -1,0 +1,547 @@
+<!--
+=================================================================================
+ AutoSec AI — web/templates/dashboard.html  (v2 — ZERO EXTERNAL DEPENDENCIES)
+ Developed by Hadi_X_Hacker | Powered by AutoSec AI Core
+ License: MIT — see LICENSE.md
+=================================================================================
+ WHY THIS VERSION IS DIFFERENT (root-cause fix, not a cosmetic patch):
+ v1 loaded Tailwind from a CDN (cdnjs.cloudflare.com) at runtime. On a
+ device/network where that request fails or is slow (exactly what happened
+ testing over Termux's local server on a mobile connection), EVERY utility
+ class silently does nothing — no background colors, no spacing, no card
+ borders, no font sizing. The page renders as raw unstyled text. That is
+ what the screenshot showed: it was never a "bad design," it was 0 CSS
+ actually being applied.
+
+ Fix: all styling is now hand-written, plain CSS in this single file. No
+ CDN, no build step, no internet connection required at all — it will look
+ identical whether you open it on localhost, over Termux, or fully offline.
+ This is also the more correct choice for a self-hosted security product:
+ you do not want your own security console's UI to depend on a third-party
+ CDN being reachable.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AutoSec AI — Command Console</title>
+<style>
+  :root{
+    --obsidian: #07080B;
+    --panel: #0F1218;
+    --panel-border: rgba(255,255,255,0.09);
+    --cyan: #00F0FF;
+    --green: #39FF88;
+    --purple: #9D5CFF;
+    --text: #E6EAF0;
+    --text-dim: #8891A3;
+    --red: #FF4D6A;
+    --yellow: #FFD166;
+  }
+
+  *{ box-sizing:border-box; margin:0; padding:0; }
+
+  html,body{
+    background:var(--obsidian);
+    color:var(--text);
+    font-family:-apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    min-height:100vh;
+  }
+
+  body{
+    background-image:
+      linear-gradient(rgba(0,240,255,0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,240,255,0.05) 1px, transparent 1px);
+    background-size: 34px 34px;
+  }
+
+  .mono{ font-family:'Courier New', Courier, monospace; }
+
+  /* ---------- layout ---------- */
+  .wrap{ max-width: 980px; margin: 0 auto; padding: 0 18px; }
+
+  header.top{
+    position: sticky; top:0; z-index: 20;
+    background: rgba(7,8,11,0.92);
+    border-bottom: 1px solid var(--panel-border);
+    backdrop-filter: blur(6px);
+  }
+  header.top .wrap{
+    display:flex; align-items:center; justify-content:space-between;
+    padding-top:14px; padding-bottom:14px;
+  }
+  .brand{ display:flex; align-items:center; gap:10px; }
+  .brand .logo{
+    width:38px; height:38px; border-radius:8px;
+    background:#0D1017; border:1px solid var(--cyan);
+    box-shadow: 0 0 16px -2px rgba(0,240,255,0.55);
+    display:flex; align-items:center; justify-content:center;
+    color:var(--cyan); font-weight:800; font-size:16px;
+  }
+  .brand .name{ font-size:14px; font-weight:700; letter-spacing:0.5px; }
+  .brand .name .accent{ color:var(--cyan); }
+  .brand .sub{ font-size:10px; color:var(--text-dim); letter-spacing:2px; text-transform:uppercase; }
+
+  .badges{ display:flex; gap:8px; font-size:11px; }
+  .badge{
+    padding:5px 11px; border-radius:999px; white-space:nowrap;
+  }
+  .badge.ent{ color:var(--purple); border:1px solid rgba(157,92,255,0.5); background:rgba(157,92,255,0.10); }
+  .badge.free{ color:var(--text-dim); border:1px solid var(--panel-border); }
+
+  main{ padding: 26px 0 40px; }
+
+  /* ---------- hero / scan bar ---------- */
+  .panel{
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 14px;
+  }
+  .hero{
+    padding: 22px; margin-bottom: 22px;
+    display:flex; flex-wrap:wrap; gap:16px; align-items:center; justify-content:space-between;
+  }
+  .hero h1{ font-size: 19px; font-weight:700; }
+  .hero p{ font-size:13px; color:var(--text-dim); margin-top:6px; max-width:520px; }
+  .btn-scan{
+    font-family:'Courier New', monospace; font-size:13px; font-weight:700;
+    padding:13px 20px; border-radius:10px; cursor:pointer;
+    background: rgba(0,240,255,0.10); color:var(--cyan);
+    border:1px solid rgba(0,240,255,0.45);
+    box-shadow: 0 0 18px -4px rgba(0,240,255,0.55);
+    transition: transform 150ms ease, background 150ms ease;
+  }
+  .btn-scan:active{ transform: scale(0.96); }
+  .btn-scan:hover{ background: rgba(0,240,255,0.18); }
+  .btn-scan:disabled{ opacity:0.6; cursor:default; }
+
+  /* ---------- metric cards ---------- */
+  .cards{
+    display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 16px; margin-bottom: 22px;
+  }
+  .card{ padding:18px; }
+  .card .label{ font-size:10.5px; text-transform:uppercase; letter-spacing:1.5px; color:var(--text-dim); }
+  .card .value{ font-size:30px; font-weight:800; margin-top:10px; }
+  .card .foot{ font-size:10px; color:var(--text-dim); margin-top:6px; }
+  .card .bar{ margin-top:12px; height:4px; width:40px; border-radius:4px; }
+
+  .glow-cyan{ border-color: rgba(0,240,255,0.45) !important; box-shadow: 0 0 22px -6px rgba(0,240,255,0.55); }
+  .glow-purple{ border-color: rgba(157,92,255,0.5) !important; box-shadow: 0 0 22px -6px rgba(157,92,255,0.55); }
+
+  .text-cyan{ color:var(--cyan); }
+  .text-green{ color:var(--green); }
+  .text-purple{ color:var(--purple); }
+  .bg-cyan{ background:var(--cyan); }
+  .bg-green{ background:var(--green); }
+
+  @keyframes pulseRing{
+    0%   { box-shadow: 0 0 0 0 rgba(255,77,106,0.55); }
+    70%  { box-shadow: 0 0 0 9px rgba(255,77,106,0); }
+    100% { box-shadow: 0 0 0 0 rgba(255,77,106,0); }
+  }
+  .pulse{ animation: pulseRing 2.2s infinite; }
+  @media (prefers-reduced-motion: reduce){ .pulse{ animation:none; } }
+
+  /* ---------- findings table ---------- */
+  .table-panel{ overflow:hidden; }
+  .table-head{
+    padding: 16px 18px; border-bottom: 1px solid var(--panel-border);
+    display:flex; align-items:center; justify-content:space-between;
+  }
+  .table-head h2{ font-size:12.5px; letter-spacing:2px; text-transform:uppercase; font-weight:700; }
+  .table-head span{ font-size:10px; color:var(--text-dim); }
+
+  table{ width:100%; border-collapse:collapse; font-size:12.5px; }
+  thead th{
+    text-align:left; padding:10px 18px; font-size:10px; text-transform:uppercase;
+    letter-spacing:1px; color:var(--text-dim); border-bottom:1px solid var(--panel-border);
+  }
+  tbody td{ padding:12px 18px; border-bottom:1px solid rgba(255,255,255,0.05); }
+  tbody tr:hover{ background: rgba(255,255,255,0.03); }
+  tbody tr:last-child td{ border-bottom:none; }
+
+  .pill{
+    font-size:9.5px; text-transform:uppercase; padding:3px 9px;
+    border-radius:5px; border:1px solid; white-space:nowrap;
+  }
+  .pill.critical{ color:var(--cyan); border-color:rgba(0,240,255,0.5); background:rgba(0,240,255,0.10); }
+  .pill.high{ color:var(--red); border-color:rgba(255,77,106,0.5); background:rgba(255,77,106,0.10); }
+  .pill.medium{ color:var(--yellow); border-color:rgba(255,209,102,0.5); background:rgba(255,209,102,0.10); }
+  .pill.low{ color:var(--text-dim); border-color:rgba(255,255,255,0.2); background:rgba(255,255,255,0.05); }
+
+  .status-open{ color:var(--text-dim); }
+  .status-patched{ color:var(--green); }
+
+  .empty-state{ padding: 34px 18px; text-align:center; color:var(--text-dim); font-size:12.5px; }
+
+  footer{ text-align:center; padding: 26px 18px; }
+  footer p{ font-size:11px; color:var(--text-dim); letter-spacing:0.5px; }
+  footer .accent{ color:var(--cyan); }
+
+  /* ---------- auth overlay ---------- */
+  .auth-overlay{
+    position:fixed; inset:0; z-index:50;
+    background: rgba(7,8,11,0.92); backdrop-filter: blur(4px);
+    display:flex; align-items:center; justify-content:center; padding:20px;
+  }
+  .auth-card{ width:100%; max-width:360px; padding:26px; }
+  .auth-tabs{ display:flex; gap:6px; margin-bottom:16px; }
+  .auth-tab{
+    flex:1; padding:9px; font-size:11px; letter-spacing:1px; cursor:pointer;
+    background:transparent; border:1px solid var(--panel-border); color:var(--text-dim);
+    border-radius:8px;
+  }
+  .auth-tab.active{ color:var(--cyan); border-color:rgba(0,240,255,0.45); background:rgba(0,240,255,0.08); }
+  .auth-form{ display:flex; flex-direction:column; gap:10px; }
+  .auth-form input{
+    background:var(--obsidian); border:1px solid var(--panel-border); color:var(--text);
+    padding:11px 12px; border-radius:8px; font-size:13px; outline:none;
+  }
+  .auth-form input:focus{ border-color: rgba(0,240,255,0.5); }
+
+  .link-btn{
+    background:none; border:none; color:var(--cyan); font-size:11px; cursor:pointer;
+    text-decoration:underline;
+  }
+
+  .btn-upgrade{
+    font-family:'Courier New', monospace; font-size:10.5px; font-weight:700;
+    padding:6px 12px; border-radius:7px; cursor:pointer;
+    background: rgba(157,92,255,0.12); color:var(--purple);
+    border:1px solid rgba(157,92,255,0.5);
+  }
+
+  .btn-patch{
+    font-family:'Courier New', monospace; font-size:10px; padding:4px 10px;
+    border-radius:6px; cursor:pointer; background:rgba(57,255,136,0.10);
+    color:var(--green); border:1px solid rgba(57,255,136,0.45);
+  }
+  .btn-patch:disabled{ opacity:0.5; cursor:default; }
+
+  @media (max-width: 560px){
+    .hero{ flex-direction:column; align-items:flex-start; }
+    .btn-scan{ width:100%; text-align:center; }
+    table{ font-size:11px; }
+    thead th:nth-child(3), tbody td:nth-child(3){ display:none; } /* hide file col on tiny screens */
+  }
+</style>
+</head>
+<body>
+
+  <header class="top">
+    <div class="wrap">
+      <div class="brand">
+        <div class="logo">A</div>
+        <div>
+          <div class="name mono">AUTOSEC<span class="accent">_AI</span></div>
+          <div class="sub">Command Console</div>
+        </div>
+      </div>
+      <div class="badges mono" id="authArea">
+        <span class="badge free">Loading...</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- =========================== AUTH OVERLAY =========================== -->
+  <div id="authOverlay" class="auth-overlay" style="display:none;">
+    <div class="panel auth-card">
+      <div class="brand" style="margin-bottom:18px;">
+        <div class="logo">A</div>
+        <div>
+          <div class="name mono">AUTOSEC<span class="accent">_AI</span></div>
+          <div class="sub">Sign in to continue</div>
+        </div>
+      </div>
+
+      <div class="auth-tabs mono">
+        <button class="auth-tab active" data-tab="login">LOGIN</button>
+        <button class="auth-tab" data-tab="signup">SIGN UP</button>
+      </div>
+
+      <form id="loginForm" class="auth-form">
+        <input type="email" id="loginEmail" placeholder="email@example.com" required class="mono" />
+        <input type="password" id="loginPassword" placeholder="password" required class="mono" />
+        <button type="submit" class="btn-scan mono" style="width:100%;">LOGIN</button>
+      </form>
+
+      <form id="signupForm" class="auth-form" style="display:none;">
+        <input type="email" id="signupEmail" placeholder="email@example.com" required class="mono" />
+        <input type="password" id="signupPassword" placeholder="password (min 8 chars)" required class="mono" />
+        <button type="submit" class="btn-scan mono" style="width:100%;">CREATE ACCOUNT</button>
+      </form>
+
+      <p id="authError" class="mono" style="color:var(--red); font-size:12px; margin-top:10px; display:none;"></p>
+    </div>
+  </div>
+
+  <main class="wrap">
+
+    <section class="panel hero">
+      <div>
+        <h1>Repository Risk Overview</h1>
+        <p>Autonomous SAST + SCA scanning, AI patch proposals, and FAIR-based financial risk scoring.</p>
+      </div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <button id="scanBtn" class="btn-scan mono">&#9654; RUN NEW SCAN</button>
+        <button id="upgradeBtn" class="btn-upgrade" style="display:none;">UPGRADE TO ENTERPRISE</button>
+      </div>
+    </section>
+
+    <section class="cards">
+      <div class="panel card glow-cyan">
+        <div class="label mono">Critical Findings</div>
+        <div class="value text-cyan mono" id="mCritical">0</div>
+        <div class="bar bg-cyan pulse"></div>
+      </div>
+      <div class="panel card">
+        <div class="label mono">Patched (AI-Verified)</div>
+        <div class="value text-green mono" id="mPatched">0</div>
+        <div class="bar bg-green"></div>
+      </div>
+      <div class="panel card glow-purple">
+        <div class="label mono">Est. Financial Risk</div>
+        <div class="value text-purple mono" id="mRisk">$0</div>
+        <div class="foot mono">FAIR-based · annualized</div>
+      </div>
+      <div class="panel card">
+        <div class="label mono">Compliance Exposure</div>
+        <div class="value mono" id="mCompliance">—</div>
+        <div class="foot mono">top framework at risk</div>
+      </div>
+    </section>
+
+    <section class="panel table-panel">
+      <div class="table-head">
+        <h2>Live Findings</h2>
+        <span class="mono">sorted by severity</span>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Severity</th>
+            <th>Rule / CVE</th>
+            <th>File</th>
+            <th>CWE</th>
+            <th>Status</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="findingsBody"></tbody>
+      </table>
+      <div id="emptyState" class="empty-state mono" style="display:none;">
+        No findings yet — tap "RUN NEW SCAN" above to scan the target repository.
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p class="mono">Designed &amp; Developed by <span class="accent">Hadi_X_Hacker</span> &copy; 2026</p>
+  </footer>
+
+<script>
+// All requests carry the httpOnly session cookie automatically via
+// `credentials: "same-origin"` — no token handling needed in JS at all,
+// which is the whole point of cookie-based auth (see core/auth.py).
+const api = (path, opts = {}) => fetch(path, { credentials: "same-origin", ...opts });
+
+let currentUser = null;
+
+function severityRank(s){
+  return { critical: 0, high: 1, medium: 2, low: 3 }[s] ?? 4;
+}
+
+// ---------------------------- AUTH ----------------------------
+function showAuthOverlay(show){
+  document.getElementById("authOverlay").style.display = show ? "flex" : "none";
+}
+
+document.querySelectorAll(".auth-tab").forEach(tab => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll(".auth-tab").forEach(t => t.classList.remove("active"));
+    tab.classList.add("active");
+    const isLogin = tab.dataset.tab === "login";
+    document.getElementById("loginForm").style.display = isLogin ? "flex" : "none";
+    document.getElementById("signupForm").style.display = isLogin ? "none" : "flex";
+    document.getElementById("authError").style.display = "none";
+  });
+});
+
+function showAuthError(msg){
+  const el = document.getElementById("authError");
+  el.textContent = msg;
+  el.style.display = "block";
+}
+
+document.getElementById("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const email = document.getElementById("loginEmail").value;
+  const password = document.getElementById("loginPassword").value;
+  const res = await api("/auth/login", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  const data = await res.json();
+  if (!res.ok){ showAuthError(data.detail || "Login failed."); return; }
+  await bootstrap();
+});
+
+document.getElementById("signupForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const email = document.getElementById("signupEmail").value;
+  const password = document.getElementById("signupPassword").value;
+  const res = await api("/auth/signup", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  const data = await res.json();
+  if (!res.ok){ showAuthError(data.detail || "Signup failed."); return; }
+  await bootstrap();
+});
+
+async function logout(){
+  await api("/auth/logout", { method: "POST" });
+  currentUser = null;
+  await bootstrap();
+}
+
+function renderAuthArea(){
+  const el = document.getElementById("authArea");
+  if (!currentUser){
+    el.innerHTML = `<span class="badge free">Not signed in</span>`;
+    return;
+  }
+  const tierBadge = currentUser.subscription_tier === "enterprise"
+    ? `<span class="badge ent">ENTERPRISE</span>`
+    : `<span class="badge free">FREE TIER</span>`;
+  el.innerHTML = `
+    ${tierBadge}
+    <span class="badge free">${currentUser.email}</span>
+    <button class="link-btn" id="logoutBtn">Logout</button>
+  `;
+  document.getElementById("logoutBtn").addEventListener("click", logout);
+}
+
+// ---------------------------- FINDINGS ----------------------------
+function renderFindings(findings){
+  const body = document.getElementById("findingsBody");
+  const empty = document.getElementById("emptyState");
+
+  if (!findings || findings.length === 0){
+    body.innerHTML = "";
+    empty.style.display = "block";
+    updateSeverityMetrics([]);
+    return;
+  }
+  empty.style.display = "none";
+
+  const sorted = [...findings].sort((a,b) => severityRank(a.severity) - severityRank(b.severity));
+
+  body.innerHTML = sorted.map(f => `
+    <tr>
+      <td><span class="pill ${f.severity}">${f.severity}</span></td>
+      <td class="mono">${f.rule}</td>
+      <td class="mono" style="color:var(--text-dim)">${f.file}</td>
+      <td class="mono" style="color:var(--text-dim)">${f.cwe}</td>
+      <td class="mono ${f.status === 'patched' ? 'status-patched' : 'status-open'}">
+        ${f.status === 'patched' ? '&#9679; PATCHED' : '&#9675; OPEN'}
+      </td>
+      <td>
+        ${f.status === 'patched'
+          ? ''
+          : `<button class="btn-patch mono" data-id="${f.id}">AI PATCH</button>`}
+      </td>
+    </tr>
+  `).join("");
+
+  document.querySelectorAll(".btn-patch").forEach(btn => {
+    btn.addEventListener("click", () => requestPatch(btn.dataset.id, btn));
+  });
+
+  updateSeverityMetrics(sorted);
+}
+
+function updateSeverityMetrics(findings){
+  const critical = findings.filter(f => f.severity === "critical" || f.severity === "high").length;
+  const patched = findings.filter(f => f.status === "patched").length;
+  document.getElementById("mCritical").textContent = critical;
+  document.getElementById("mPatched").textContent = patched;
+}
+
+async function requestPatch(findingId, btn){
+  btn.textContent = "...";
+  btn.disabled = true;
+  const res = await api(`/api/patch/${findingId}`, { method: "POST" });
+  const data = await res.json();
+  if (!res.ok){
+    alert(data.detail || "Could not generate a patch for this finding.");
+    btn.textContent = "AI PATCH";
+    btn.disabled = false;
+    return;
+  }
+  await loadFindings();
+}
+
+async function loadFindings(){
+  const res = await api("/api/findings");
+  if (res.status === 401){ showAuthOverlay(true); return; }
+  const data = await res.json();
+  renderFindings(data);
+}
+
+async function loadRisk(){
+  if (!currentUser || currentUser.subscription_tier !== "enterprise") return;
+  const res = await api("/api/risk");
+  if (!res.ok) return;
+  const data = await res.json();
+  document.getElementById("mRisk").textContent =
+    "$" + Math.round((data.total_estimated_annualized_risk_usd || 0) / 1000) + "K";
+  const frameworks = Object.keys(data.risk_by_compliance_framework || {});
+  document.getElementById("mCompliance").textContent = frameworks.length ? frameworks[0] : "—";
+}
+
+// ---------------------------- SCAN / UPGRADE BUTTONS ----------------------------
+document.getElementById("scanBtn").addEventListener("click", async () => {
+  const btn = document.getElementById("scanBtn");
+  const original = btn.textContent;
+  btn.textContent = "SCANNING...";
+  btn.disabled = true;
+  const res = await api("/api/scan", { method: "POST" });
+  if (res.status === 401){ showAuthOverlay(true); }
+  btn.textContent = original;
+  btn.disabled = false;
+  await loadFindings();
+  await loadRisk();
+});
+
+document.getElementById("upgradeBtn").addEventListener("click", async () => {
+  const res = await api("/api/billing/checkout", { method: "POST" });
+  const data = await res.json();
+  if (!res.ok){ alert(data.detail || "Billing isn't set up on this server yet."); return; }
+  window.location.href = data.checkout_url;
+});
+
+// ---------------------------- BOOTSTRAP ----------------------------
+async function bootstrap(){
+  const res = await api("/auth/me");
+  if (res.ok){
+    currentUser = await res.json();
+    showAuthOverlay(false);
+    document.getElementById("upgradeBtn").style.display =
+      currentUser.subscription_tier === "enterprise" ? "none" : "inline-block";
+    renderAuthArea();
+    await loadFindings();
+    await loadRisk();
+  } else {
+    currentUser = null;
+    renderAuthArea();
+    showAuthOverlay(true);
+  }
+}
+
+bootstrap();
+</script>
+</body>
+</html>
